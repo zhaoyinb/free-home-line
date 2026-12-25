@@ -57,7 +57,7 @@
 // SELFHEAL_DEGRADE=0 restores the pre-revision watchdog exactly.
 const http = require('http');
 const https = require('https');
-const tls = require('tls');
+const tls = require('tls'); const net = require('net');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
@@ -261,7 +261,7 @@ function fetchConfig(url, redirectsLeft) {
         for (const [id, l] of Object.entries(cfg.lines || {})) {
           const ub = uuidBytes(l.uuid);
           if (ub && l.path && l.ur_host && l.ur_port) {
-            next[l.path] = { uuidBuf: ub, ur_host: l.ur_host, ur_port: l.ur_port, id };
+            next[l.path] = { uuidBuf: ub, ur_host: l.ur_host, ur_port: l.ur_port, ur_plain: !!l.ur_plain, ur_auth: l.ur_auth || '', id };
           }
         }
         if (Object.keys(next).length) {
@@ -324,7 +324,7 @@ function warmEvict(key, entry) {
 }
 
 function warmRefill(line) {
-  if (!WARM_POOL || WARM_POOL_SIZE === 0) return;
+  if (!WARM_POOL || WARM_POOL_SIZE === 0 || line.ur_plain) return;
   const key = warmKey(line);
   let pool = warmPools.get(key);
   if (!pool) { pool = []; warmPools.set(key, pool); }
@@ -403,14 +403,14 @@ function dialAttempt(line, host, port, cb) {
   const fail = (kind, msg) => { const e = new Error(msg); e.kind = kind; finish(e); };
   const sendConnect = () => {
     if (!cancelled && !done) {
-      const _auth = Buffer.from(line.ur_host.split('.')[0] + ':').toString('base64'); sock.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\nProxy-Connection: keep-alive
+      const _auth = Buffer.from((line.ur_auth || line.ur_host.split('.')[0]) + ':').toString('base64'); sock.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\nProxy-Connection: keep-alive
 Proxy-Authorization: Basic ${_auth}\r\n\r\n`);
     }
   };
   if (sock) {
     sendConnect();
   } else {
-    sock = tls.connect({ host: line.ur_host, port: line.ur_port, servername: line.ur_host, autoSelectFamily: true }, sendConnect);
+    sock = line.ur_plain ? net.connect({ host: line.ur_host, port: line.ur_port, autoSelectFamily: true }, sendConnect) : tls.connect({ host: line.ur_host, port: line.ur_port, servername: line.ur_host, autoSelectFamily: true }, sendConnect);
   }
   let resp = Buffer.alloc(0);
   sock.on('data', (d) => {
