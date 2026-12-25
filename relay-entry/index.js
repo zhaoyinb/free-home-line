@@ -403,7 +403,8 @@ function dialAttempt(line, host, port, cb) {
   const fail = (kind, msg) => { const e = new Error(msg); e.kind = kind; finish(e); };
   const sendConnect = () => {
     if (!cancelled && !done) {
-      sock.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\nProxy-Connection: keep-alive\r\n\r\n`);
+      const _auth = Buffer.from(line.ur_host.split('.')[0] + ':').toString('base64'); sock.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\nProxy-Connection: keep-alive
+Proxy-Authorization: Basic ${_auth}\r\n\r\n`);
     }
   };
   if (sock) {
